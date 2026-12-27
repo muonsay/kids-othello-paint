@@ -414,7 +414,7 @@
   }
   function updateMsg() {
     $('tplOff').hidden = !tpl;
-    $('tplFill').hidden = !tpl || remaining() === 0;
+    $('tplFill').hidden = !tpl || (remaining() === 0 && extras() === 0);
     if (!tpl) { msgEl.textContent = TOOL_MSG[tool]; return; }
     const r = remaining();
     msgEl.textContent = r ? `${TPL_NAMES[tpl]}の おてほん: あと ${r}こ` : `${TPL_NAMES[tpl]}が できたよ!`;
@@ -650,42 +650,93 @@
   });
   $('tplClose').addEventListener('click', () => { $('tplSheet').hidden = true; });
   $('tplSheet').addEventListener('click', e => { if (e.target === $('tplSheet')) $('tplSheet').hidden = true; });
-  // auto-fill: place every missing template piece one after another, as one undo step
-  let filling = false;
+  // auto-fill: first erase pieces where the template has nothing, then place the
+  // missing template pieces. Each phase moves like a pen, cell to neighbouring cell.
+  // The whole fill is one undo step.
+  let filling = false, fillTimers = [];
+  function extras() {
+    let r = 0;
+    for (let i = 0; i < n * n; i++) if (cells[i] && !target(i)) r++;
+    return r;
+  }
+  function penOrder(list, colorOf) {
+    const left = new Set(list), out = [];
+    let cur = -1, dir = null;
+    while (left.size) {
+      let next = -1;
+      if (cur >= 0) {
+        const r = Math.floor(cur / n), c = cur % n;
+        let best = -1;
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const rr = r + dr, cc = c + dc;
+          if (rr < 0 || cc < 0 || rr >= n || cc >= n) continue;
+          const j = rr * n + cc;
+          if (!left.has(j)) continue;
+          // keep the same colour, keep going the same way, prefer straight steps over diagonals
+          const score = (colorOf(j) === colorOf(cur) ? 4 : 0) +
+            (dir && dir[0] === dr && dir[1] === dc ? 2 : 0) + (dr && dc ? 0 : 1);
+          if (score > best) { best = score; next = j; }
+        }
+      }
+      if (next < 0) {
+        // lift the pen: jump to the nearest cell still to do (the top-left one to start)
+        let bd = Infinity;
+        for (const j of left) {
+          const d = cur < 0 ? j : Math.hypot(Math.floor(j / n) - Math.floor(cur / n), j % n - cur % n);
+          if (d < bd) { bd = d; next = j; }
+        }
+        dir = null;
+      } else {
+        dir = [Math.floor(next / n) - Math.floor(cur / n), next % n - cur % n];
+      }
+      out.push(next); left.delete(next); cur = next;
+    }
+    return out;
+  }
   $('tplFill').addEventListener('click', () => {
     if (!tpl || filling) return;
-    const todo = [];
+    const erase = [], place = [];
     for (let i = 0; i < n * n; i++) {
       const t = target(i);
-      if (t && (!cells[i] || cells[i][0] !== t)) todo.push(i);
+      if (!t && cells[i]) erase.push(i);
+      else if (t && (!cells[i] || cells[i][0] !== t)) place.push(i);
     }
-    if (!todo.length) return;
+    if (!erase.length && !place.length) return;
     history.push(cells.slice());
     if (history.length > 60) history.shift();
     hideDone();
     filling = true;
     $('tplFill').disabled = true;
-    const step = Math.max(12, Math.min(60, 1500 / todo.length));
-    todo.forEach((i, k) => setTimeout(() => {
+    const steps = [
+      ...penOrder(erase, i => cells[i][0]).map(i => ({ i, erase: true })),
+      ...penOrder(place, i => target(i)).map(i => ({ i, erase: false }))
+    ];
+    const step = Math.max(12, Math.min(60, 1500 / steps.length));
+    const pause = erase.length && place.length ? 300 : 0;
+    fillTimers = steps.map((a, k) => setTimeout(() => {
       if (!filling) return;
-      const t = target(i);
-      if (t) {
+      const i = a.i, t = target(i);
+      if (a.erase) {
+        if (cells[i] && !t) { cells[i] = ''; renderCell(i, true); sfx.erase(); }
+      } else if (t && (!cells[i] || cells[i][0] !== t)) {
         const cur = cells[i];
         cells[i] = t + face;
         renderCell(i, true);
         if (cur) sfx.flip(); else sfx.place();
       }
       updateMsg();
-      if (k === todo.length - 1) {
+      if (k === steps.length - 1) {
         filling = false;
         $('tplFill').disabled = false;
         save(); syncControls(); updateMsg(); checkDone();
       }
-    }, k * step));
+    }, k * step + (a.erase ? 0 : pause)));
   });
   function stopFill() {
     if (!filling) return;
     filling = false;
+    fillTimers.forEach(clearTimeout); fillTimers = [];
     $('tplFill').disabled = false;
     save(); syncControls();
   }

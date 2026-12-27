@@ -1,6 +1,6 @@
 /* Service worker: makes the app work offline.
    Bump VERSION whenever the app files change so phones pick up the new version. */
-var VERSION = 'v1';
+var VERSION = 'v2';
 var APP_CACHE = 'othello-paint-' + VERSION;
 var FONT_CACHE = 'othello-paint-fonts';
 
