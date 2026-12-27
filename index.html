@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>オセロ おえかき</title>
+<meta name="description" content="オセロの コマで おえかき しよう! かおの ついた コマで ハートや ネコを つくれるよ。">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#e4f0f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101d26" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="おえかき">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<style>
+  :root {
+    --bg: #e4f0f6; --panel: #ffffff; --fg: #16323f; --muted: #52707f; --line: #c3d9e4;
+    --board: #2e9a58; --board-edge: #1d6b3b; --grid: #237a45;
+    --black: #22222c; --white: #fbfbf6; --accent: #ff9f1c; --accent-ink: #2b1a00;
+    --font-display: 'Mochiy Pop One', 'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', sans-serif;
+    --font-body: 'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', 'Yu Gothic', 'Meiryo', sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #101d26; --panel: #1a2c38; --fg: #e8f1f6; --muted: #9db6c4; --line: #2c4555;
+      --board: #278a4e; --board-edge: #17562f; --grid: #1c6c3c;
+      --black: #14141b; --white: #f4f4ec; --accent: #ffb347;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #101d26; --panel: #1a2c38; --fg: #e8f1f6; --muted: #9db6c4; --line: #2c4555;
+    --board: #278a4e; --board-edge: #17562f; --grid: #1c6c3c;
+    --black: #14141b; --white: #f4f4ec; --accent: #ffb347;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font-family: var(--font-body); font-size: 16px; line-height: 1.5;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
+             calc(24px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+    min-height: 100dvh; touch-action: manipulation;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;
+  }
+  [hidden] { display: none !important; }
+  .app { max-width: 560px; margin-inline: auto; display: flex; flex-direction: column; gap: 10px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(1.6rem, 7vw, 2.1rem); line-height: 1.1; letter-spacing: .04em; }
+  h1 span { display: inline-block; }
+
+  .msg {
+    margin: 0; background: var(--panel); border: 2px solid var(--line); border-radius: 16px;
+    padding: 8px 12px; min-height: 3.2em; font-weight: 700; display: flex; align-items: center; gap: 8px;
+  }
+  .msg { flex-wrap: wrap; }
+  #msg { flex: 1 1 10em; }
+  .acts { display: flex; gap: 6px; margin-left: auto; flex: none; }
+  .acts:not(:has(button:not([hidden]))) { display: none; }
+
+  /* board */
+  .boardwrap { position: relative; width: min(100%, max(280px, calc(100dvh - 380px))); margin-inline: auto; }
+  .board {
+    --n: 12; --gap: 2px;
+    display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: repeat(var(--n), minmax(0, 1fr));
+    gap: var(--gap); padding: 6px; width: 100%; aspect-ratio: 1;
+    background: var(--grid); border: 4px solid var(--board-edge); border-radius: 18px;
+    touch-action: none; cursor: crosshair;
+  }
+  .cell { position: relative; display: grid; place-items: center; border-radius: 3px; background: var(--board); }
+  .cell.t-b::before, .cell.t-w::before {
+    content: ''; position: absolute; width: 62%; aspect-ratio: 1; border-radius: 50%;
+    border: 2px dashed; opacity: .75; animation: breathe 1.8s ease-in-out infinite;
+  }
+  .cell.t-b::before { border-color: var(--black); background: rgba(20, 20, 28, .45); }
+  .cell.t-w::before { border-color: #fff; background: rgba(255, 255, 255, .3); }
+
+  .disc { position: relative; width: 86%; aspect-ratio: 1; transform-style: preserve-3d; transition: transform .45s cubic-bezier(.3, .7, .3, 1); pointer-events: none; }
+  .disc.w { transform: rotateY(180deg); }
+  .disc.pop { animation: pop .25s ease-out; }
+  .disc.bump { animation: bump .25s ease-out; }
+  .disc.out { animation: out .18s ease-in forwards; }
+  .disc.hop { animation: hop .5s ease-out both; }
+  .face { position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 2px 3px rgba(0, 0, 0, .35); }
+  .face svg { display: block; width: 100%; height: 100%; }
+  .fb { color: #fff; background: radial-gradient(circle at 35% 30%, #50505e, var(--black) 62%); }
+  .fw { color: #2a2a33; background: radial-gradient(circle at 35% 30%, #fff, var(--white) 55%, #d6d6cc); transform: rotateY(180deg); }
+  .mini .fw { transform: none; }
+
+  .done {
+    position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto;
+    background: rgba(8, 24, 18, .35); border-radius: 18px;
+  }
+  .done b {
+    font-family: var(--font-display); font-weight: 400; font-size: clamp(2.2rem, 11vw, 3.6rem); color: #fff;
+    background: var(--accent); color: var(--accent-ink); padding: 6px 28px; border-radius: 999px;
+    box-shadow: 0 6px 0 rgba(0, 0, 0, .25); animation: pop .4s ease-out;
+  }
+
+  /* controls */
+  .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .tool {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px;
+    min-height: 74px; border-radius: 18px; border: 3px solid var(--line); background: var(--panel);
+    color: var(--fg); font: inherit; font-weight: 900; font-size: .8rem; line-height: 1.15; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; transition: transform .1s;
+  }
+  .tool[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .tool:active { transform: translateY(2px); }
+  .ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .ico.b { background: var(--black); }
+  .ico.w { background: var(--white); border: 2px solid var(--line); }
+  .ico.f { background: linear-gradient(90deg, var(--black) 50%, var(--white) 50%); border: 2px solid var(--line); }
+  .ico svg { width: 30px; height: 30px; }
+
+  .faces { display: grid; grid-template-columns: auto repeat(5, minmax(0, 1fr)); gap: 6px; align-items: center; }
+  .faces > span, .sizes > span { font-weight: 700; font-size: .85rem; color: var(--muted); }
+  .facebtn {
+    display: grid; place-items: center; aspect-ratio: 1; max-height: 58px; min-height: 44px; padding: 5px;
+    border-radius: 16px; border: 3px solid var(--line); background: var(--board); cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .facebtn[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .mini { position: relative; width: 100%; max-width: 40px; aspect-ratio: 1; }
+
+  .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .sizes { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 8px; align-items: center; }
+  button.btn {
+    min-height: 48px; padding: 6px 8px; border-radius: 999px; border: 2px solid var(--line);
+    background: var(--panel); color: var(--fg); font: inherit; font-weight: 900; font-size: .95rem; cursor: pointer;
+    transition: transform .1s, background .15s; -webkit-tap-highlight-color: transparent;
+  }
+  button.btn:active { transform: translateY(2px); }
+  button.btn[aria-pressed="true"], button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+  button.btn.small { min-height: 40px; padding-inline: 12px; font-size: .85rem; white-space: nowrap; flex: none; }
+  button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  /* dialogs */
+  .sheet {
+    position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px;
+    background: rgba(8, 24, 18, .55);
+  }
+  .card { background: var(--panel); border-radius: 22px; padding: 18px; width: min(100%, 420px); display: flex; flex-direction: column; gap: 12px; text-align: center; }
+  .card h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.45rem; line-height: 1.25; }
+  .card p { margin: 0; color: var(--muted); font-weight: 700; }
+  .card .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tpls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .tplbtn {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px;
+    border-radius: 16px; border: 3px solid var(--line); background: var(--panel); color: var(--fg);
+    font: inherit; font-weight: 900; font-size: .9rem; cursor: pointer;
+  }
+  .tplbtn[aria-pressed="true"] { border-color: var(--accent); }
+  .tplbtn svg { width: 100%; max-width: 96px; aspect-ratio: 1; display: block; }
+
+  /* install bar: fixed to the bottom, shown only while the app is not installed */
+  body.has-installbar { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+  .installbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    padding: 10px calc(16px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+    background: color-mix(in srgb, var(--panel) 92%, transparent); border-top: 2px solid var(--line);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  }
+  .installbar-inner { max-width: 560px; margin-inline: auto; display: flex; gap: 8px; align-items: center; }
+  .installbar #installBtn { flex: 1; min-height: 54px; }
+  .installbar #installClose { flex: none; width: 48px; padding: 0; font-size: 1.2rem; }
+  .ioshelp ol { margin: 0; padding-left: 1.4em; font-weight: 700; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .shareicon { display: inline-block; vertical-align: -4px; width: 1.2em; height: 1.2em; }
+
+  @keyframes pop { from { scale: .3; opacity: 0; } to { scale: 1; opacity: 1; } }
+  @keyframes bump { 50% { scale: 1.15; } }
+  @keyframes out { to { scale: .2; opacity: 0; } }
+  @keyframes hop { 0%, 100% { translate: 0 0; } 40% { translate: 0 -40%; } }
+  @keyframes breathe { 0%, 100% { scale: .85; } 50% { scale: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .disc { transition: none; }
+    .disc.pop, .disc.bump, .disc.hop, .cell::before, .done b { animation: none !important; }
+  }
+  @media (max-width: 380px) {
+    .tool { font-size: .7rem; }
+    button.btn { font-size: .85rem; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="f0" viewBox="0 0 100 100"><circle cx="35" cy="40" r="6.5" fill="currentColor"/><circle cx="65" cy="40" r="6.5" fill="currentColor"/><path d="M35 58 Q50 72 65 58" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></symbol>
+    <symbol id="f1" viewBox="0 0 100 100"><circle cx="35" cy="40" r="6.5" fill="currentColor"/><path d="M57 42 Q65 31 73 42" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><path d="M35 58 Q50 72 65 58" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></symbol>
+    <symbol id="f2" viewBox="0 0 100 100"><circle cx="34" cy="38" r="8" fill="currentColor"/><circle cx="66" cy="38" r="8" fill="currentColor"/><ellipse cx="50" cy="65" rx="8" ry="10" fill="none" stroke="currentColor" stroke-width="6"/></symbol>
+    <symbol id="f3" viewBox="0 0 100 100"><path d="M27 40 Q35 49 43 40 M57 40 Q65 49 73 40" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle cx="50" cy="64" r="5" fill="currentColor"/><path d="M70 14 h12 l-12 13 h12" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="f4" viewBox="0 0 100 100"><path d="M35 49 C20 39 24 27 35 34 C46 27 50 39 35 49Z M65 49 C50 39 54 27 65 34 C76 27 80 39 65 49Z" fill="#ff4f7b"/><path d="M35 60 Q50 74 65 60" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<main class="app">
+  <header>
+    <h1><span>オセロ</span> <span>おえかき</span></h1>
+    <button class="btn small" id="bgmBtn" type="button" aria-pressed="true">♪ おんがく あり</button>
+  </header>
+
+  <p class="msg" role="status" aria-live="polite"><span id="msg">すきな ところを タップしてね。なぞると つづけて おけるよ!</span><span class="acts"><button class="btn small primary" id="tplFill" type="button" hidden>じどうで ぬる</button><button class="btn small" id="tplOff" type="button" hidden>やめる</button></span></p>
+
+  <div class="boardwrap">
+    <div class="board" id="board" aria-label="おえかきの ばん"></div>
+    <div class="done" id="done" hidden><b>できたね!</b></div>
+  </div>
+
+  <section class="tools" role="group" aria-label="どうぐ">
+    <button class="tool" type="button" data-tool="b"><span class="ico b"></span>くろ</button>
+    <button class="tool" type="button" data-tool="w"><span class="ico w"></span>しろ</button>
+    <button class="tool" type="button" data-tool="flip"><span class="ico f"><svg viewBox="0 0 30 30"><path d="M8 13 A8 8 0 0 1 22 10 M22 5 v5 h-5 M22 17 A8 8 0 0 1 8 20 M8 25 v-5 h5" fill="none" stroke="#ff9f1c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>ひっくり<br>かえす</button>
+    <button class="tool" type="button" data-tool="erase"><span class="ico"><svg viewBox="0 0 30 30"><path d="M4 20 L15 6 a3 3 0 0 1 4 0 L26 12 a3 3 0 0 1 0 4 L17 26 H9 Z" fill="#ff8fa3" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 14 L20 23" stroke="currentColor" stroke-width="2"/></svg></span>けしゴム</button>
+  </section>
+
+  <section class="faces" id="faces" role="group" aria-label="かお"><span>かお</span></section>
+
+  <div class="row">
+    <button class="btn" id="undoBtn" type="button">もどす</button>
+    <button class="btn" id="tplBtn" type="button">おてほん</button>
+    <button class="btn" id="clearBtn" type="button">ぜんぶけす</button>
+  </div>
+  <div class="sizes" role="group" aria-label="ばんの おおきさ">
+    <span>おおきさ</span>
+    <button class="btn" type="button" data-size="8">8×8</button>
+    <button class="btn" type="button" data-size="12">12×12</button>
+    <button class="btn" type="button" data-size="16">16×16</button>
+  </div>
+</main>
+
+<div class="sheet" id="ask" hidden role="dialog" aria-modal="true" aria-labelledby="askTitle">
+  <div class="card">
+    <h2 id="askTitle"></h2>
+    <p id="askText"></p>
+    <div class="row2">
+      <button class="btn" id="askNo" type="button">やめる</button>
+      <button class="btn primary" id="askYes" type="button">はい</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="tplSheet" hidden role="dialog" aria-modal="true" aria-labelledby="tplTitle">
+  <div class="card">
+    <h2 id="tplTitle">おてほんを えらぼう</h2>
+    <div class="tpls" id="tpls"></div>
+    <button class="btn" id="tplClose" type="button">とじる</button>
+  </div>
+</div>
+
+<div class="installbar" id="installBar" hidden>
+  <div class="installbar-inner">
+    <button class="btn primary" id="installBtn" type="button">ホームがめんに ついかする</button>
+    <button class="btn" id="installClose" type="button" aria-label="とじる">×</button>
+  </div>
+</div>
+
+<div class="sheet ioshelp" id="iosHelp" hidden role="dialog" aria-modal="true" aria-labelledby="iosHelpTitle">
+  <div class="card">
+    <h2 id="iosHelpTitle">ホームがめんに ついか</h2>
+    <ol>
+      <li>がめんの <svg class="shareicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="きょうゆう"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v8h14v-8"/></svg> (きょうゆう)ボタンを おす</li>
+      <li>「ホーム画面に追加」を えらぶ</li>
+      <li>みぎうえの「追加」を おす</li>
+    </ol>
+    <button class="btn primary" id="iosHelpClose" type="button">わかった</button>
+  </div>
+</div>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const boardEl = $('board'), msgEl = $('msg');
+
+  /* ---------- おてほん (b = くろ, w = しろ, . = なし) ---------- */
+  const TPL = {
+    heart: {
+      8: [".bb..bb.", "bbbbbbbb", "bbbbbbbb", "bbbbbbbb", ".bbbbbb.", "..bbbb..", "...bb...", "........"],
+      12: ["............", "..bbb..bbb..", ".bbbbbbbbbb.", "bbbbbbbbbbbb", "bbbbbbbbbbbb", ".bbbbbbbbbb.", ".bbbbbbbbbb.", ".bbbbbbbbbb.", "..bbbbbbbb..", "...bbbbbb...", "....bbbb....", "............"],
+      16: ["................", "...bbb....bbb...", "..bbbbbbbbbbbb..", ".bbbbbbbbbbbbbb.", ".bbbbbbbbbbbbbb.", ".bbbbbbbbbbbbbb.", ".bbbbbbbbbbbbbb.", ".bbbbbbbbbbbbbb.", ".bbbbbbbbbbbbbb.", "..bbbbbbbbbbbb..", "..bbbbbbbbbbbb..", "...bbbbbbbbbb...", "....bbbbbbbb....", ".....bbbbbb.....", "......bbbb......", "................"]
+    },
+    star: {
+      8: ["...ww...", "...ww...", "wwwwwwww", ".wwwwww.", "..wwww..", ".wwwwww.", ".ww..ww.", ".w....w."],
+      12: [".....ww.....", ".....ww.....", "....wwww....", "wwwwwwwwwwww", ".wwwwwwwwww.", "..wwwwwwww..", "...wwwwww...", "...wwwwww...", "..wwwwwwww..", "..www..www..", ".ww......ww.", "............"],
+      16: ["................", "................", ".......ww.......", ".......ww.......", ".......ww.......", "......wwww......", ".wwwwwwwwwwwwww.", "..wwwwwwwwwwww..", "...wwwwwwwwww...", "....wwwwwwww....", ".....wwwwww.....", "....wwwwwwww....", "....www..www....", "....ww....ww....", "................", "................"]
+    },
+    face: {
+      8: ["..wwww..", ".wwwwww.", "wwbwwbww", "wwwwwwww", "wbwwwwbw", "wwbbbbww", ".wwwwww.", "..wwww.."],
+      12: ["....wwww....", "..wwwwwwww..", ".wwwwwwwwww.", ".wwwwwwwwww.", "wwwbbwwbbwww", "wwwbwwwwbwww", "wwwwwwwwwwww", "wwwbwwwwbwww", ".wwbbbbbbww.", ".wwwbbbbwww.", "..wwwwwwww..", "....wwww...."],
+      16: ["......wwww......", "....wwwwwwww....", "...wwwwwwwwww...", "..wwwwwwwwwwww..", ".wwwwwwwwwwwwww.", ".wwwbbwwwwbbwww.", "wwwwbbwwwwbbwwww", "wwwwbwwwwwwbwwww", "wwwwwwwwwwwwwwww", "wwwwwwwwwwwwwwww", ".wwwbbwwwwbbwww.", ".wwwbbbbbbbbwww.", "..wwwbbbbbbwww..", "...wwwwwwwwww...", "....wwwwwwww....", "......wwww......"]
+    },
+    fish: {
+      8: ["........", "..bbb..b", ".bbbbbbb", "bwbbbbb.", "bbbbbbb.", ".bbbbbbb", "..bbb..b", "........"],
+      12: ["............", "............", "............", "...bbbb....b", ".bbbbbbbb.bb", ".bwwbbbbbbbb", ".bbbbbbbbbbb", ".bbbbbbbb.bb", "...bbbb....b", "............", "............", "............"],
+      16: ["................", "................", "................", "................", "....bbbbbb.....b", "..bbbbbbbbb...bb", ".bbwwbbbbbbb.bbb", ".bbwwbbbbbbbbbbb", ".bbbbbbbbbbbbbbb", ".bbbbbbbbbbb.bbb", "..bbbbbbbbb...bb", "....bbbbbb.....b", "................", "................", "................", "................"]
+    },
+    house: {
+      8: ["...bb...", "..bbbb..", ".bbbbbb.", "bbbbbbbb", ".wwwwww.", ".wwwwbw.", ".wbbwww.", ".wbbwww."],
+      12: ["............", "....bbbb....", "...bbbbbb...", "..bbbbbbbb..", ".bbbbbbbbbb.", "..wwwwwwww..", "..wwwwwwbw..", "..wwwwwwww..", "..wwwbbwww..", "..wwwbbwww..", "..wwwbbwww..", "..wwwbbwww.."],
+      16: ["................", "......bbbb......", ".....bbbbbb.....", "....bbbbbbbb....", "...bbbbbbbbbb...", "..bbbbbbbbbbbb..", ".bbbbbbbbbbbbbb.", "...wwwwwwwwww...", "...wwwwwwwbbw...", "...wwwwwwwbbw...", "...wwwwwwwwww...", "...wwwbbbbwww...", "...wwwbbbbwww...", "...wwwbbbbwww...", "...wwwbbbbwww...", "...wwwbbbbwww..."]
+    },
+    ball: {
+      8: ["..wbbw..", ".wwwwww.", "bwwbbwwb", "bwbbbbwb", "wwwbbwww", "wwwwwwww", ".bwwwwb.", "..bwwb.."],
+      12: ["....bbbb....", "..wwbbbbww..", ".wwwwbbwwww.", ".bbwwwwwwbb.", "bbbwwbbwwbbb", "bbbwbbbbwbbb", "wwwwwbbwwwww", "wwwwwbbwwwww", ".wbbwwwwbbw.", ".wbbbwwbbbw.", "..bbbwwbbb..", "....wwww...."],
+      16: ["......bbbb......", "....wwbbbbww....", "...wwwbbbbwww...", "..wwwwwbbwwwww..", ".bbbwwwwwwwwbbb.", ".bbbwwwwwwwwbbb.", "bbbbwwwbbwwwbbbb", "bbbwwwbbbbwwwbbb", "wwwwwwbbbbwwwwww", "wwwwwwbbbbwwwwww", ".wwwwwwwwwwwwww.", ".wbbbbwwwwbbbbw.", "..bbbbwwwwbbbb..", "...bbbbwwbbbb...", "....bbwwwwbb....", "......wwww......"]
+    },
+    car: {
+      8: ["........", "..www...", ".wbwbw..", "wwwwwwww", "wwwwwwww", "wbbwwbbw", ".bb..bb.", "........"],
+      12: ["............", "............", "...wwwww....", "..wbbwbbw...", ".wwbbwbbbw..", "wwwwwwwwwwww", "wwwwwwwwwwww", "wwbbwwwwbbww", ".bbbb..bbbb.", "..bb....bb..", "............", "............"],
+      16: ["................", "................", "................", "....wwwwwww.....", "...wbbbwbbbw....", "..wwbbbwbbbbw...", ".wwwwwwwwwwwwwww", ".wwwwwwwwwwwwwww", ".wwwbbwwwwwbbwww", "...bbbb...bbbb..", "...bbbb...bbbb..", "....bb.....bb...", "................", "................", "................", "................"]
+    },
+    cat: {
+      8: ["w......w", "ww....ww", "wwwwwwww", "wwbwwbww", "wwwbbwww", "bwwwwwwb", ".wwwwww.", "..wwww.."],
+      12: ["............", ".ww......ww.", ".wbw....wbw.", ".wbbwwwwbbw.", ".wwwwwwwwww.", ".wwbbwwbbww.", ".wwbbwwbbww.", "bbwwwbbwwwbb", ".wwwbwwbwww.", "bbwwwwwwwwbb", "..wwwwwwww..", "............"],
+      16: ["................", ".ww..........ww.", ".wbw........wbw.", ".wbbw......wbbw.", ".wbbwwwwwwwwbbw.", ".wwwwwwwwwwwwww.", ".wwwbbwwwwbbwww.", ".wwwbbwwwwbbwww.", ".wwwwwwwwwwwwww.", ".wwwwwwbbwwwwww.", "bbbwwwbwwbwwwbbb", ".wwwwwwwwwwwwww.", "bbwwwwwwwwwwwwbb", "..wwwwwwwwwwww..", "....wwwwwwww....", "................"]
+    },
+    rocket: {
+      8: ["...bb...", "..wwww..", "..wbbw..", "..wwww..", "..wwww..", ".bwwwwb.", ".bbbbbb.", "...ww..."],
+      12: [".....bb.....", "....bbbb....", "....wwww....", "....wbbw....", "....wbbw....", "....wwww....", "....wwww....", "...bwwwwb...", "..bbwwwwbb..", "..b.bbbb.b..", ".....ww.....", "............"],
+      16: [".......bb.......", "......bbbb......", "......wwww......", ".....wwwwww.....", ".....wwbbww.....", ".....wwbbww.....", ".....wwwwww.....", ".....wwwwww.....", ".....wwwwww.....", "....bwwwwwwb....", "...bbwwwwwwbb...", "..bbbwwwwwwbbb..", "..bb.bbbbbb.bb..", "......wwww......", ".......ww.......", "................"]
+    }
+  };
+  const TPL_NAMES = { heart: 'ハート', star: 'ほし', face: 'にこちゃん', fish: 'さかな', house: 'おうち', ball: 'サッカーボール', car: 'クルマ', cat: 'ネコ', rocket: 'ロケット' };
+  const FACE_NAMES = ['にっこり', 'ウインク', 'びっくり', 'ねむい', 'ラブラブ'];
+  const TOOL_MSG = {
+    b: 'くろの コマを おくよ。なぞると つづけて おけるよ!',
+    w: 'しろの コマを おくよ。なぞると つづけて おけるよ!',
+    flip: 'コマを タップすると くるっと ひっくりかえるよ!',
+    erase: 'けしたい コマを タップか なぞってね'
+  };
+
+  /* ---------- state ---------- */
+  let n = 12, cells = [], tool = 'b', face = 0, tpl = null, bgmOn = true;
+  let history = [], discs = [], cellEls = [], celebrated = false;
+  try {
+    const s = JSON.parse(localStorage.getItem('othello-paint') || 'null');
+    if (s && [8, 12, 16].includes(s.n) && Array.isArray(s.cells) && s.cells.length === s.n * s.n) {
+      n = s.n;
+      cells = s.cells.map(v => /^[bw][0-4]$/.test(v) ? v : '');
+    }
+    if (s && ['b', 'w', 'flip', 'erase'].includes(s.tool)) tool = s.tool;
+    if (s && Number.isInteger(s.face) && s.face >= 0 && s.face < 5) face = s.face;
+    if (s && TPL[s.tpl]) tpl = s.tpl;
+    if (s && typeof s.bgm === 'boolean') bgmOn = s.bgm;
+  } catch (e) {}
+  if (cells.length !== n * n) cells = Array(n * n).fill('');
+  function save() {
+    try { localStorage.setItem('othello-paint', JSON.stringify({ n, cells, tool, face, tpl, bgm: bgmOn })); } catch (e) {}
+  }
+
+  /* ---------- discs ---------- */
+  const faceSvg = f => `<svg viewBox="0 0 100 100"><use href="#f${f}"/></svg>`;
+  function makeDisc(v) {
+    const d = document.createElement('span');
+    d.innerHTML = `<span class="face fb">${faceSvg(v[1])}</span><span class="face fw">${faceSvg(v[1])}</span>`;
+    d.dataset.f = v[1];
+    return d;
+  }
+  function anim(d, cls) {
+    d.classList.remove('pop', 'bump', 'hop');
+    void d.offsetWidth;
+    d.classList.add(cls);
+  }
+  function renderCell(i, fx) {
+    const v = cells[i], el = cellEls[i];
+    let d = discs[i];
+    if (!v) {
+      if (d) {
+        discs[i] = null;
+        if (fx) { d.classList.add('out'); setTimeout(() => d.remove(), 200); } else d.remove();
+      }
+    } else {
+      if (!d) {
+        d = makeDisc(v); discs[i] = d;
+        d.className = 'disc ' + v[0];
+        el.appendChild(d);
+        if (fx) anim(d, 'pop');
+      } else {
+        if (d.dataset.f !== v[1]) {
+          d.dataset.f = v[1];
+          d.querySelectorAll('use').forEach(u => u.setAttribute('href', '#f' + v[1]));
+          if (fx && d.classList.contains(v[0])) anim(d, 'bump');
+        }
+        d.classList.toggle('b', v[0] === 'b');
+        d.classList.toggle('w', v[0] === 'w');
+      }
+    }
+    markCell(i);
+  }
+
+  /* ---------- おてほん ---------- */
+  function target(i) {
+    if (!tpl) return '';
+    const t = TPL[tpl][n][Math.floor(i / n)][i % n];
+    return t === '.' ? '' : t;
+  }
+  function markCell(i) {
+    const t = target(i), ok = !t || (cells[i] && cells[i][0] === t);
+    cellEls[i].classList.toggle('t-b', !ok && t === 'b');
+    cellEls[i].classList.toggle('t-w', !ok && t === 'w');
+  }
+  function remaining() {
+    let r = 0;
+    for (let i = 0; i < n * n; i++) { const t = target(i); if (t && (!cells[i] || cells[i][0] !== t)) r++; }
+    return r;
+  }
+  function updateMsg() {
+    $('tplOff').hidden = !tpl;
+    $('tplFill').hidden = !tpl || remaining() === 0;
+    if (!tpl) { msgEl.textContent = TOOL_MSG[tool]; return; }
+    const r = remaining();
+    msgEl.textContent = r ? `${TPL_NAMES[tpl]}の おてほん: あと ${r}こ` : `${TPL_NAMES[tpl]}が できたよ!`;
+  }
+  function checkDone() {
+    if (!tpl) return;
+    const r = remaining();
+    if (r === 0 && !celebrated) { celebrated = true; celebrate(); }
+    else if (r > 0) celebrated = false;
+  }
+  let doneTimer = 0;
+  function celebrate() {
+    $('done').hidden = false;
+    sfx.fanfare();
+    let k = 0;
+    discs.forEach((d, i) => {
+      if (!d) return;
+      const r = Math.floor(i / n), c = i % n;
+      d.style.animationDelay = ((r + c) * 30) + 'ms';
+      anim(d, 'hop');
+      k++;
+    });
+    clearTimeout(doneTimer);
+    doneTimer = setTimeout(hideDone, 2600);
+  }
+  function hideDone() {
+    $('done').hidden = true;
+    discs.forEach(d => { if (d) { d.style.animationDelay = ''; d.classList.remove('hop'); } });
+  }
+  $('done').addEventListener('pointerdown', e => { e.stopPropagation(); hideDone(); });
+
+  /* ---------- board ---------- */
+  function buildBoard() {
+    boardEl.innerHTML = '';
+    boardEl.style.setProperty('--n', n);
+    boardEl.style.setProperty('--gap', { 8: '2px', 12: '1.5px', 16: '1px' }[n]);
+    cellEls = []; discs = [];
+    for (let i = 0; i < n * n; i++) {
+      const c = document.createElement('div');
+      c.className = 'cell';
+      c.dataset.i = i;
+      boardEl.appendChild(c);
+      cellEls.push(c); discs.push(null);
+    }
+    for (let i = 0; i < n * n; i++) renderCell(i, false);
+    celebrated = tpl ? remaining() === 0 : false;
+    updateMsg();
+  }
+
+  function idxAt(e) {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const c = el && el.closest ? el.closest('.cell') : null;
+    return c && boardEl.contains(c) ? +c.dataset.i : -1;
+  }
+  // cells on the straight line between two cells, so a fast swipe leaves no gaps
+  function line(a, b) {
+    let x0 = a % n, y0 = Math.floor(a / n);
+    const x1 = b % n, y1 = Math.floor(b / n), dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, out = [];
+    let err = dx + dy;
+    while (true) {
+      out.push(y0 * n + x0);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+    return out;
+  }
+
+  let stroke = null;
+  function apply(i, first) {
+    if (stroke.seen.has(i)) return;
+    stroke.seen.add(i);
+    const cur = cells[i];
+    let next = cur, sound = null;
+    if (tool === 'b' || tool === 'w') {
+      next = tool + face;
+      if (cur === next) { if (first && discs[i]) { anim(discs[i], 'bump'); sfx.place(); } return; }
+      sound = cur && cur[0] !== tool ? 'flip' : 'place';
+    } else if (tool === 'flip') {
+      if (!cur) return;
+      next = (cur[0] === 'b' ? 'w' : 'b') + cur[1];
+      sound = 'flip';
+    } else {
+      if (!cur) return;
+      next = '';
+      sound = 'erase';
+    }
+    cells[i] = next;
+    stroke.changed = true;
+    renderCell(i, true);
+    sfx[sound]();
+  }
+  boardEl.addEventListener('pointerdown', e => {
+    if (e.button > 0 || stroke || filling) return;
+    const i = idxAt(e);
+    if (i < 0) return;
+    e.preventDefault();
+    try { boardEl.setPointerCapture(e.pointerId); } catch (err) {}
+    hideDone();
+    stroke = { id: e.pointerId, before: cells.slice(), seen: new Set(), last: i, changed: false };
+    apply(i, true);
+    updateMsg();
+  });
+  boardEl.addEventListener('pointermove', e => {
+    if (!stroke || e.pointerId !== stroke.id) return;
+    const i = idxAt(e);
+    if (i < 0 || i === stroke.last) return;
+    line(stroke.last, i).forEach(j => apply(j, false));
+    stroke.last = i;
+    updateMsg();
+  });
+  function endStroke(e) {
+    if (!stroke || e.pointerId !== stroke.id) return;
+    if (stroke.changed) {
+      history.push(stroke.before);
+      if (history.length > 60) history.shift();
+      save();
+    }
+    stroke = null;
+    syncControls();
+    checkDone();
+  }
+  boardEl.addEventListener('pointerup', endStroke);
+  boardEl.addEventListener('pointercancel', endStroke);
+  boardEl.addEventListener('contextmenu', e => e.preventDefault());
+
+  function setAll(next) {
+    for (let i = 0; i < n * n; i++) if (cells[i] !== next[i]) { cells[i] = next[i]; renderCell(i, true); }
+  }
+
+  /* ---------- controls ---------- */
+  const facesEl = $('faces');
+  FACE_NAMES.forEach((name, f) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'facebtn'; b.dataset.face = f; b.setAttribute('aria-label', name);
+    b.innerHTML = `<span class="mini"><span class="face fb">${faceSvg(f)}</span></span>`;
+    b.addEventListener('click', () => {
+      face = f;
+      if (tool !== 'b' && tool !== 'w') tool = 'b';
+      save(); syncControls(); updateMsg(); sfx.place();
+    });
+    facesEl.appendChild(b);
+  });
+
+  document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => {
+    tool = b.dataset.tool; save(); syncControls(); updateMsg(); sfx.tick();
+  }));
+
+  function syncControls() {
+    document.querySelectorAll('.tool').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
+    const col = tool === 'w' ? 'fw' : 'fb';
+    facesEl.querySelectorAll('.facebtn').forEach(b => {
+      b.setAttribute('aria-pressed', String(+b.dataset.face === face && (tool === 'b' || tool === 'w')));
+      b.querySelector('.face').className = 'face ' + col;
+    });
+    document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.size === n)));
+    $('undoBtn').disabled = !history.length;
+    $('clearBtn').disabled = !cells.some(Boolean);
+    $('bgmBtn').setAttribute('aria-pressed', String(bgmOn));
+    $('bgmBtn').textContent = bgmOn ? '♪ おんがく あり' : '♪ おんがく なし';
+  }
+
+  $('undoBtn').addEventListener('click', () => {
+    stopFill();
+    if (!history.length) return;
+    hideDone();
+    setAll(history.pop());
+    save(); syncControls(); updateMsg(); checkDone(); sfx.flip();
+  });
+
+  /* ---------- dialogs ---------- */
+  let askCb = null;
+  function ask(title, text, yes, cb) {
+    $('askTitle').textContent = title; $('askText').textContent = text; $('askYes').textContent = yes;
+    askCb = cb; $('ask').hidden = false; $('askYes').focus();
+  }
+  $('askNo').addEventListener('click', () => { $('ask').hidden = true; askCb = null; });
+  $('askYes').addEventListener('click', () => { $('ask').hidden = true; const cb = askCb; askCb = null; if (cb) cb(); });
+  $('ask').addEventListener('click', e => { if (e.target === $('ask')) $('ask').hidden = true; });
+
+  $('clearBtn').addEventListener('click', () => {
+    stopFill();
+    ask('ぜんぶ けす?', 'ばんの コマが ぜんぶ なくなるよ', 'けす', () => {
+      history.push(cells.slice());
+      hideDone();
+      setAll(Array(n * n).fill(''));
+      celebrated = false;
+      save(); syncControls(); updateMsg(); sfx.erase();
+    });
+  });
+
+  document.querySelectorAll('[data-size]').forEach(b => b.addEventListener('click', () => {
+    const size = +b.dataset.size;
+    if (size === n) return;
+    stopFill();
+    const go = () => {
+      n = size; cells = Array(n * n).fill(''); history = [];
+      hideDone(); buildBoard(); save(); syncControls(); sfx.tick();
+    };
+    if (cells.some(Boolean)) ask('おおきさを かえる?', 'いまの えは きえちゃうよ', 'かえる', go);
+    else go();
+  }));
+
+  // template picker, previews drawn from the 16×16 version
+  function preview(key) {
+    const g = TPL[key][16], s = 100 / 16;
+    let dots = '';
+    g.forEach((row, r) => [...row].forEach((ch, c) => {
+      if (ch !== '.') dots += `<circle cx="${(c + .5) * s}" cy="${(r + .5) * s}" r="${s * .42}" fill="${ch === 'b' ? '#22222c' : '#fbfbf6'}"/>`;
+    }));
+    return `<svg viewBox="0 0 100 100"><rect width="100" height="100" rx="10" fill="#2e9a58"/>${dots}</svg>`;
+  }
+  Object.keys(TPL).forEach(key => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tplbtn'; b.dataset.tpl = key;
+    b.innerHTML = preview(key) + TPL_NAMES[key];
+    b.addEventListener('click', () => {
+      stopFill();
+      tpl = key; celebrated = false;
+      if (tool !== 'b' && tool !== 'w') { tool = 'b'; syncControls(); }
+      $('tplSheet').hidden = true;
+      for (let i = 0; i < n * n; i++) markCell(i);
+      celebrated = remaining() === 0;
+      save(); updateMsg(); sfx.tick();
+    });
+    $('tpls').appendChild(b);
+  });
+  $('tplBtn').addEventListener('click', () => {
+    document.querySelectorAll('.tplbtn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tpl === tpl)));
+    $('tplSheet').hidden = false;
+  });
+  $('tplClose').addEventListener('click', () => { $('tplSheet').hidden = true; });
+  $('tplSheet').addEventListener('click', e => { if (e.target === $('tplSheet')) $('tplSheet').hidden = true; });
+  // auto-fill: place every missing template piece one after another, as one undo step
+  let filling = false;
+  $('tplFill').addEventListener('click', () => {
+    if (!tpl || filling) return;
+    const todo = [];
+    for (let i = 0; i < n * n; i++) {
+      const t = target(i);
+      if (t && (!cells[i] || cells[i][0] !== t)) todo.push(i);
+    }
+    if (!todo.length) return;
+    history.push(cells.slice());
+    if (history.length > 60) history.shift();
+    hideDone();
+    filling = true;
+    $('tplFill').disabled = true;
+    const step = Math.max(12, Math.min(60, 1500 / todo.length));
+    todo.forEach((i, k) => setTimeout(() => {
+      if (!filling) return;
+      const t = target(i);
+      if (t) {
+        const cur = cells[i];
+        cells[i] = t + face;
+        renderCell(i, true);
+        if (cur) sfx.flip(); else sfx.place();
+      }
+      updateMsg();
+      if (k === todo.length - 1) {
+        filling = false;
+        $('tplFill').disabled = false;
+        save(); syncControls(); updateMsg(); checkDone();
+      }
+    }, k * step));
+  });
+  function stopFill() {
+    if (!filling) return;
+    filling = false;
+    $('tplFill').disabled = false;
+    save(); syncControls();
+  }
+
+  $('tplOff').addEventListener('click', () => {
+    stopFill();
+    tpl = null; celebrated = false; hideDone();
+    for (let i = 0; i < n * n; i++) markCell(i);
+    save(); updateMsg(); sfx.tick();
+  });
+
+  /* ---------- sound ---------- */
+  let ctx = null, master = null, sfxGain = null, bgmTimer = null, nextT = 0, bgmStep = 0, suspendTimer = null, lastSfx = 0;
+  const EIGHTH = 60 / 104 / 2;
+  const C5 = 523.25, D5 = 587.33, E5 = 659.25, G5 = 783.99, A5 = 880, A4 = 440;
+  const MELODY = [
+    [E5, 0, G5, E5, D5, 0, C5, 0], [C5, 0, E5, C5, A4, 0, C5, 0],
+    [A4, 0, C5, D5, C5, 0, A4, 0], [D5, 0, G5, D5, E5, 0, D5, 0],
+    [E5, G5, A5, G5, E5, 0, D5, C5], [A5, 0, G5, E5, G5, 0, E5, 0],
+    [C5, 0, D5, E5, G5, 0, E5, D5], [D5, 0, E5, D5, C5, 0, 0, 0]
+  ];
+  const BASS = [130.81, 110, 87.31, 98, 130.81, 110, 87.31, 98];
+  const PAD = [[329.63, 392], [261.63, 329.63], [220, 261.63], [246.94, 293.66],
+               [329.63, 392], [261.63, 329.63], [220, 261.63], [246.94, 293.66]];
+  function audio() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try {
+        ctx = new AC();
+        master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+        sfxGain = ctx.createGain(); sfxGain.gain.value = 0.35; sfxGain.connect(ctx.destination);
+      } catch (e) { ctx = null; return null; }
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx;
+  }
+  function tone(freq, t, dur, type, vol, out, freq2) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (freq2) o.frequency.exponentialRampToValueAtTime(freq2, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(out || master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function play(fn, force) {
+    const a = audio();
+    if (!a) return;
+    const now = performance.now();
+    if (!force && now - lastSfx < 45) return;
+    lastSfx = now;
+    try { fn(a.currentTime); } catch (e) {}
+  }
+  const sfx = {
+    place: () => play(t => tone(620, t, .12, 'sine', .8, sfxGain, 880)),
+    flip: () => play(t => { tone(500, t, .08, 'triangle', .6, sfxGain, 700); tone(760, t + .06, .1, 'triangle', .6, sfxGain, 1000); }),
+    erase: () => play(t => tone(300, t, .14, 'sine', .8, sfxGain, 140)),
+    tick: () => play(t => tone(880, t, .06, 'triangle', .4, sfxGain), true),
+    fanfare: () => play(t => [C5, E5, G5, C5 * 2].forEach((f, k) => tone(f, t + k * .12, .3, 'triangle', .7, sfxGain)), true)
+  };
+  function scheduleBgm() {
+    if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.05;
+    while (nextT < ctx.currentTime + 0.3) {
+      const s = bgmStep % 64, bar = s >> 3, pos = s & 7, f = MELODY[bar][pos];
+      if (f) { tone(f, nextT, EIGHTH * 1.9, 'triangle', 0.5); tone(f * 2, nextT, EIGHTH * 0.8, 'sine', 0.07); }
+      if (pos === 0 || pos === 4) tone(BASS[bar], nextT, EIGHTH * 3.6, 'sine', 0.6);
+      if (pos === 0) { tone(PAD[bar][0], nextT, EIGHTH * 7.5, 'sine', 0.12); tone(PAD[bar][1], nextT, EIGHTH * 7.5, 'sine', 0.12); }
+      bgmStep++; nextT += EIGHTH;
+    }
+  }
+  function startBgm() {
+    if (!bgmOn || !audio()) return;
+    try {
+      clearTimeout(suspendTimer);
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0.12, ctx.currentTime, 0.3);
+      if (!bgmTimer) { nextT = ctx.currentTime + 0.1; bgmTimer = setInterval(scheduleBgm, 80); }
+    } catch (e) {}
+  }
+  function stopBgm() {
+    if (!ctx) return;
+    try {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+      clearInterval(bgmTimer); bgmTimer = null;
+    } catch (e) {}
+  }
+  $('bgmBtn').addEventListener('click', () => {
+    bgmOn = !bgmOn; save(); syncControls();
+    if (bgmOn) startBgm(); else stopBgm();
+  });
+  function firstTouch(e) {
+    if (e.target.closest && e.target.closest('#bgmBtn')) return;
+    document.removeEventListener('pointerdown', firstTouch, true);
+    document.removeEventListener('keydown', firstTouch, true);
+    startBgm();
+  }
+  document.addEventListener('pointerdown', firstTouch, true);
+  document.addEventListener('keydown', firstTouch, true);
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend(); else if (bgmOn) ctx.resume();
+  });
+
+  /* ---------- start ---------- */
+  buildBoard();
+  syncControls();
+}
+
+/* ---------- install (PWA) ---------- */
+{
+  const bar = document.getElementById('installBar'), btn = document.getElementById('installBtn');
+  const help = document.getElementById('iosHelp'), helpClose = document.getElementById('iosHelpClose');
+  let deferred = null;
+  const standalone = () => matchMedia('(display-mode: standalone)').matches ||
+    matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+  const ua = navigator.userAgent;
+  const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const show = () => { if (standalone()) return; bar.hidden = false; document.body.classList.add('has-installbar'); };
+  const hide = () => { bar.hidden = true; document.body.classList.remove('has-installbar'); };
+  // Android / PC Chrome & Edge tell us when the app can be installed
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; show(); });
+  addEventListener('appinstalled', () => { deferred = null; hide(); });
+  // iPhone / iPad have no install prompt, so show how to add it by hand
+  if (isIOS) show();
+  btn.addEventListener('click', () => {
+    if (deferred) {
+      const ev = deferred; deferred = null;
+      ev.prompt();
+      ev.userChoice.then(r => { if (r && r.outcome === 'accepted') hide(); }).catch(() => {});
+      hide();
+    } else if (isIOS) { help.hidden = false; helpClose.focus(); }
+  });
+  document.getElementById('installClose').addEventListener('click', hide);
+  helpClose.addEventListener('click', () => { help.hidden = true; });
+  help.addEventListener('click', e => { if (e.target === help) help.hidden = true; });
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+}
+</script>
+</body>
+</html>
