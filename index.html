@@ -61,10 +61,10 @@
 
   .msg {
     margin: 0; background: var(--panel); border: 2px solid var(--line); border-radius: 16px;
-    padding: 8px 12px; min-height: 3.2em; font-weight: 700; display: flex; align-items: center; gap: 8px;
+    padding: 0 8px 0 12px; height: 56px; font-weight: 700; display: flex; align-items: center; gap: 8px;
   }
-  .msg { flex-wrap: wrap; }
-  #msg { flex: 1 1 10em; }
+  /* one line, fixed height: the board never moves when the text changes */
+  #msg { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .acts { display: flex; gap: 6px; margin-left: auto; flex: none; }
   .acts:not(:has(button:not([hidden]))) { display: none; }
 
@@ -197,7 +197,7 @@
   }
   @media (orientation: landscape) and (max-height: 500px) {
     .app { gap: 6px 16px; }
-    .msg { min-height: 0; padding-block: 4px; }
+    .msg { height: 48px; }
     .tool { min-height: 0; padding: 4px; flex-direction: row; justify-content: center; }
     .ico { width: 26px; height: 26px; }
     .ico svg { width: 22px; height: 22px; }
@@ -218,6 +218,8 @@
   @media (max-width: 380px) {
     .tool { font-size: .7rem; }
     button.btn { font-size: .85rem; }
+    button.btn.small { padding-inline: 8px; font-size: .78rem; }
+    .msg { padding-left: 10px; gap: 6px; }
   }
 </style>
 </head>
@@ -238,7 +240,7 @@
     <button class="btn small" id="bgmBtn" type="button" aria-pressed="true">♪ おんがく あり</button>
   </header>
 
-  <p class="msg" role="status" aria-live="polite"><span id="msg">すきな ところを タップしてね。なぞると つづけて おけるよ!</span><span class="acts"><button class="btn small primary" id="tplFill" type="button" hidden>じどうで ぬる</button><button class="btn small" id="tplOff" type="button" hidden>やめる</button></span></p>
+  <p class="msg" role="status" aria-live="polite"><span id="msg">くろを おくよ。なぞっても OK</span><span class="acts"><button class="btn small primary" id="tplFill" type="button" hidden>じどうで ぬる</button><button class="btn small" id="tplOff" type="button" hidden>やめる</button></span></p>
 
   <div class="stage">
     <div class="boardwrap">
@@ -363,10 +365,10 @@
   const TPL_NAMES = { heart: 'ハート', star: 'ほし', face: 'にこちゃん', fish: 'さかな', house: 'おうち', ball: 'サッカーボール', car: 'クルマ', cat: 'ネコ', rocket: 'ロケット' };
   const FACE_NAMES = ['にっこり', 'ウインク', 'びっくり', 'ねむい', 'ラブラブ'];
   const TOOL_MSG = {
-    b: 'くろの コマを おくよ。なぞると つづけて おけるよ!',
-    w: 'しろの コマを おくよ。なぞると つづけて おけるよ!',
-    flip: 'コマを タップすると くるっと ひっくりかえるよ!',
-    erase: 'けしたい コマを タップか なぞってね'
+    b: 'くろを おくよ。なぞっても OK',
+    w: 'しろを おくよ。なぞっても OK',
+    flip: 'タップで くるっと ひっくりかえる',
+    erase: 'タップか なぞって けしてね'
   };
 
   /* ---------- state ---------- */
@@ -449,7 +451,7 @@
     $('tplFill').hidden = !tpl || (remaining() === 0 && extras() === 0);
     if (!tpl) { msgEl.textContent = TOOL_MSG[tool]; return; }
     const r = remaining();
-    msgEl.textContent = r ? `${TPL_NAMES[tpl]}の おてほん: あと ${r}こ` : `${TPL_NAMES[tpl]}が できたよ!`;
+    msgEl.textContent = r ? `あと ${r}こ` : 'できたね!';
   }
   function checkDone() {
     if (!tpl) return;
